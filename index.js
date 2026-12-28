@@ -13,6 +13,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentFilters = {
     search: '',
     category: 'all',
+    casp: 'all',
+    caspTrack: 'all',
     pub: 'all',
     sort: 'default'
   };
@@ -33,10 +35,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const statTotalCitations = document.getElementById('stat-total-citations');
   const statTotalPublished = document.getElementById('stat-total-published');
   const statTotalPreprints = document.getElementById('stat-total-preprints');
+  const statCaspTools = document.getElementById('stat-casp-tools');
   const statLastUpdate = document.getElementById('stat-last-update');
   
   const searchInput = document.getElementById('search-input');
   const categoryChips = document.getElementById('category-chips');
+  const caspChips = document.getElementById('casp-chips');
+  const caspTrackGroup = document.getElementById('casp-track-group');
+  const caspTrackChips = document.getElementById('casp-track-chips');
   const pubChips = document.getElementById('pub-chips');
   const sortChips = document.getElementById('sort-chips');
   const resultsCount = document.getElementById('results-count');
@@ -62,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalTitle = document.getElementById('modal-title');
   const modalStatus = document.getElementById('modal-status');
   const modalDescription = document.getElementById('modal-description');
+  const modalCaspSection = document.getElementById('modal-casp-section');
   const modalStrengths = document.getElementById('modal-strengths');
   const modalWeaknesses = document.getElementById('modal-weaknesses');
   const modalUsage = document.getElementById('modal-usage');
@@ -101,7 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let startX, startY;
 
   // Initialize Application
-  fetch('tools_data.json?v=53')
+  fetch('tools_data.json?v=57')
     .then(response => {
       if (!response.ok) throw new Error('Data file not found');
       return response.json();
@@ -131,10 +138,15 @@ document.addEventListener('DOMContentLoaded', () => {
         top5.forEach(t => MAJOR_TOOL_IDS.add(t.id));
       });
 
-      // Always include base progenitors
+      // Always include base progenitors and CASP13-17 #1 winners
       ['alphafold1', 'alphafold2', 'rosettafold'].forEach(id => {
         if (appData.tools.some(t => t.id === id)) {
           MAJOR_TOOL_IDS.add(id);
+        }
+      });
+      appData.tools.forEach(t => {
+        if (t.casp && (t.casp.best_casp17_rank === 1 || t.casp.best_rank_overall === 1)) {
+          MAJOR_TOOL_IDS.add(t.id);
         }
       });
 
@@ -202,7 +214,9 @@ document.addEventListener('DOMContentLoaded', () => {
       'Ensemble Generators': 9,
       'Benchmarks': 10,
       'Scoring': 11,
-      'Training': 12
+      'Training': 12,
+      'Agents & Workflows': 13,
+      'Pipelines': 14
     };
 
     // Staggering slots (5 slots per category lane)
@@ -281,6 +295,8 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (cat === 'Benchmarks') nodeType = 'benchmarks';
       else if (cat === 'Scoring') nodeType = 'scoring';
       else if (cat === 'Training') nodeType = 'training';
+      else if (cat === 'Agents & Workflows') nodeType = 'agents';
+      else if (cat === 'Pipelines') nodeType = 'pipelines';
 
       NODE_COORDINATES[tool.id] = {
         x: x,
@@ -320,10 +336,244 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     statTotalPublished.textContent = formatNum(publishedCount);
     statTotalPreprints.textContent = formatNum(preprintsCount);
+
+    if (statCaspTools) {
+      const casp17Count = appData.tools.filter(t => t.casp && (t.casp.editions || []).includes('CASP17')).length;
+      const anyCaspCount = appData.tools.filter(t => t.casp && (t.casp.editions || []).length > 0).length;
+      statCaspTools.textContent = `${casp17Count} / ${anyCaspCount}`;
+    }
     
     // Format timestamp nicely
     const dateStr = appData.metadata.last_updated || 'Unknown';
     statLastUpdate.textContent = dateStr.split(' ')[0]; // YYYY-MM-DD
+  }
+
+  const CASP_EDITIONS = ['CASP17', 'CASP16', 'CASP15', 'CASP14', 'CASP13'];
+  const CASP_EDITION_YEARS = {
+    CASP17: 2026,
+    CASP16: 2024,
+    CASP15: 2022,
+    CASP14: 2020,
+    CASP13: 2018
+  };
+
+  function resolveRepoLink(tool) {
+    if (tool.repo) {
+      const r = String(tool.repo).trim();
+      if (r.startsWith('http://') || r.startsWith('https://')) {
+        return { href: r, label: r.includes('github.com') ? 'Repo' : 'Website' };
+      }
+      return { href: `https://github.com/${r}`, label: 'Repo' };
+    }
+    if (tool.url && String(tool.url).startsWith('http')) {
+      const m = String(tool.url).match(/predictioncenter\.org\/casp(\d+)/i);
+      return { href: tool.url, label: m ? `CASP${m[1]}` : 'CASP' };
+    }
+    return null;
+  }
+
+  function getCaspResultsForEdition(tool, ed) {
+    return (tool.casp && tool.casp.by_edition && tool.casp.by_edition[ed] && tool.casp.by_edition[ed].results) || [];
+  }
+
+  function getAllCaspResults(tool) {
+    const eds = (tool.casp && tool.casp.editions) || [];
+    const out = [];
+    eds.forEach(ed => {
+      getCaspResultsForEdition(tool, ed).forEach(r => {
+        out.push(Object.assign({ _edition: ed }, r));
+      });
+    });
+    return out;
+  }
+
+  function getActiveCaspEditionForTool(tool) {
+    const eds = (tool.casp && tool.casp.editions) || [];
+    if (!eds.length) return null;
+    if (CASP_EDITIONS.includes(currentFilters.casp) && eds.includes(currentFilters.casp)) {
+      return currentFilters.casp;
+    }
+    if ((currentFilters.casp === 'CASP17-top3' || currentFilters.casp === 'CASP17-top10') && eds.includes('CASP17')) {
+      return 'CASP17';
+    }
+    if (currentFilters.caspTrack && currentFilters.caspTrack !== 'all') {
+      const edWithTrack = eds.find(ed => getCaspResultsForEdition(tool, ed).some(r => r.track_family === currentFilters.caspTrack));
+      if (edWithTrack) return edWithTrack;
+    }
+    const edWithResults = eds.find(ed => getCaspResultsForEdition(tool, ed).length > 0);
+    return edWithResults || eds[0];
+  }
+
+  function getCaspRankForFilter(tool, caspFilter, trackFilter) {
+    const casp = tool.casp;
+    if (!casp) return 9999;
+
+    const filterResults = (results) => {
+      if (!results.length) return 9999;
+      if (trackFilter && trackFilter !== 'all') {
+        const matched = results.filter(r => r.track_family === trackFilter);
+        return matched.length ? Math.min(...matched.map(r => r.rank)) : 9999;
+      }
+      return Math.min(...results.map(r => r.rank));
+    };
+
+    if (CASP_EDITIONS.includes(caspFilter)) {
+      return filterResults(getCaspResultsForEdition(tool, caspFilter));
+    }
+    if (caspFilter === 'CASP17-top3' || caspFilter === 'CASP17-top10') {
+      return filterResults(getCaspResultsForEdition(tool, 'CASP17'));
+    }
+    // 'all', 'any', 'any-top3', 'any-top10'
+    return filterResults(getAllCaspResults(tool));
+  }
+
+  function matchesCaspFilter(tool, caspFilter, trackFilter) {
+    const casp = tool.casp;
+    const editions = (casp && casp.editions) || [];
+    if (caspFilter === 'any') {
+      if (!editions.length) return false;
+    } else if (caspFilter === 'any-top3') {
+      const rk = getCaspRankForFilter(tool, 'any', trackFilter);
+      if (!editions.length || rk > 3) return false;
+    } else if (caspFilter === 'any-top10') {
+      const rk = getCaspRankForFilter(tool, 'any', trackFilter);
+      if (!editions.length || rk > 10) return false;
+    } else if (caspFilter === 'CASP17-top3') {
+      const rk = getCaspRankForFilter(tool, 'CASP17', trackFilter);
+      if (!editions.includes('CASP17') || rk > 3) return false;
+    } else if (caspFilter === 'CASP17-top10') {
+      const rk = getCaspRankForFilter(tool, 'CASP17', trackFilter);
+      if (!editions.includes('CASP17') || rk > 10) return false;
+    } else if (CASP_EDITIONS.includes(caspFilter)) {
+      if (!editions.includes(caspFilter)) return false;
+    }
+
+    if (trackFilter && trackFilter !== 'all') {
+      const results = CASP_EDITIONS.includes(caspFilter)
+        ? getCaspResultsForEdition(tool, caspFilter)
+        : ((caspFilter === 'CASP17-top3' || caspFilter === 'CASP17-top10')
+            ? getCaspResultsForEdition(tool, 'CASP17')
+            : getAllCaspResults(tool));
+      if (!results.some(r => r.track_family === trackFilter)) return false;
+    }
+    return true;
+  }
+
+  function getMedalMeta(rank, isHistorical) {
+    if (isHistorical) return { cls: 'casp-badge-hist', icon: '📜' };
+    if (rank === 1) return { cls: 'casp-badge-gold', icon: '🥇' };
+    if (rank === 2) return { cls: 'casp-badge-silver', icon: '🥈' };
+    if (rank === 3) return { cls: 'casp-badge-bronze', icon: '🥉' };
+    if (rank && rank <= 10) return { cls: 'casp-badge-top10', icon: '⭐' };
+    return { cls: 'casp-badge-ranked', icon: '📊' };
+  }
+
+  function renderCaspBadgeHtml(tool, compact = false) {
+    const casp = tool.casp;
+    if (!casp || !casp.editions || !casp.editions.length) return '';
+
+    const activeEd = getActiveCaspEditionForTool(tool);
+    if (!activeEd) return '';
+    const edInfo = (casp.by_edition && casp.by_edition[activeEd]) || {};
+    const results = edInfo.results || [];
+    const otherEds = casp.editions.filter(e => e !== activeEd);
+
+    if (results.length) {
+      let chosen = results[0];
+      if (currentFilters.caspTrack && currentFilters.caspTrack !== 'all') {
+        const m = results.find(r => r.track_family === currentFilters.caspTrack);
+        if (m) chosen = m;
+      }
+      const meta = getMedalMeta(chosen.rank, false);
+      const extraTracks = results.length - 1;
+      const extraTracksHtml = (extraTracks > 0 && currentFilters.caspTrack === 'all' && !compact)
+        ? ` <span class="casp-badge-extra">+${extraTracks}</span>`
+        : '';
+      const label = compact
+        ? `${meta.icon} ${activeEd} #${chosen.rank} (${chosen.score})`
+        : `${meta.icon} ${activeEd} #${chosen.rank} · ${chosen.track_family} (${chosen.score})${extraTracksHtml}`;
+      const mainBtn = `<button type="button" class="casp-badge ${meta.cls}" data-casp-id="${tool.id}" title="${activeEd} ${chosen.track} (${chosen.metric}: ${chosen.score}) — click for full scorecard">${label}</button>`;
+      if (!compact && otherEds.length > 0) {
+        const edList = otherEds.map(e => e.replace('CASP', 'C')).join(', ');
+        return `${mainBtn}<button type="button" class="casp-badge casp-badge-hist" data-casp-id="${tool.id}" title="Also in ${otherEds.join(', ')}">+${otherEds.length} (${edList})</button>`;
+      }
+      return mainBtn;
+    }
+
+    const roleLabel = edInfo.role === 'benchmark' ? `${activeEd} Benchmark` : activeEd;
+    return `<button type="button" class="casp-badge casp-badge-hist" data-casp-id="${tool.id}" title="${edInfo.summary || edInfo.note || activeEd}">📜 ${roleLabel}</button>`;
+  }
+
+  function renderModalCaspSection(tool) {
+    if (!modalCaspSection) return;
+    const casp = tool.casp;
+    if (!casp || !casp.editions || !casp.editions.length) {
+      modalCaspSection.style.display = 'none';
+      modalCaspSection.innerHTML = '';
+      return;
+    }
+
+    let blocksHtml = '';
+    casp.editions.forEach(ed => {
+      const info = (casp.by_edition && casp.by_edition[ed]) || {};
+      const edYear = info.year || CASP_EDITION_YEARS[ed] || '';
+      const portalUrl = info.portal_url || `https://predictioncenter.org/${ed.toLowerCase()}/`;
+      const results = info.results || [];
+      if (results.length) {
+        const groupsText = (info.groups && info.groups.length) ? `Groups: <strong>${info.groups.join(', ')}</strong>` : '';
+        const rowsHtml = results.map(r => {
+          const meta = getMedalMeta(r.rank, false);
+          return `
+            <tr>
+              <td>${r.track}</td>
+              <td><span class="casp-badge ${meta.cls}" style="cursor:default;">${meta.icon} #${r.rank} / ${r.total}</span></td>
+              <td>${r.targets}</td>
+              <td><strong>${r.metric}:</strong> ${r.score}</td>
+            </tr>
+          `;
+        }).join('');
+        blocksHtml += `
+          <div class="casp-edition-block">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.5rem; font-size:0.82rem; color:var(--text-muted);">
+              <span><strong style="color:var(--text-main);">${ed}${edYear ? ` (${edYear})` : ''}</strong> ${groupsText ? '• ' + groupsText : ''}</span>
+              <a href="${portalUrl}" target="_blank" style="color:var(--accent-cyan); text-decoration:none; font-weight:600;">Official ${ed} Portal ↗</a>
+            </div>
+            ${info.note ? `<p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:0.5rem;">${info.note}</p>` : ''}
+            <table class="casp-scorecard-table">
+              <thead>
+                <tr>
+                  <th>${ed} Track</th>
+                  <th>Rank / Groups</th>
+                  <th>Targets</th>
+                  <th>Official Score</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      } else {
+        blocksHtml += `
+          <div class="casp-edition-block">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.83rem;">
+              <span><span class="casp-badge casp-badge-hist" style="cursor:default; margin-right:0.4rem;">📜 ${ed}${edYear ? ` (${edYear})` : ''}</span> ${info.summary || info.note || `Official ${ed} benchmark entry.`}</span>
+              ${portalUrl ? `<a href="${portalUrl}" target="_blank" style="color:var(--accent-cyan); text-decoration:none; font-weight:600;">Results ↗</a>` : ''}
+            </div>
+          </div>
+        `;
+      }
+    });
+
+    modalCaspSection.innerHTML = `
+      <div class="casp-modal-box">
+        <div class="casp-modal-header">
+          <h3>🏆 CASP Participation &amp; Official Scorecard</h3>
+          <span style="font-size:0.75rem; color:var(--text-muted);">${casp.editions.join(' • ')}</span>
+        </div>
+        ${blocksHtml}
+      </div>
+    `;
+    modalCaspSection.style.display = 'block';
   }
 
   function formatNum(num) {
@@ -395,7 +645,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const isMinor = !MAJOR_TOOL_IDS.has(key);
       
       const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      g.setAttribute("class", `tree-node node-${node.type} ${toolInfo.status === 'Active' ? 'node-active' : ''} ${isMinor ? 'node-minor' : 'node-major'}`);
+      const isCasp17Node = toolInfo.casp && (toolInfo.casp.editions || []).includes('CASP17');
+      g.setAttribute("class", `tree-node node-${node.type} ${toolInfo.status === 'Active' ? 'node-active' : ''} ${isMinor ? 'node-minor' : 'node-major'} ${isCasp17Node ? 'node-casp17' : ''}`);
       g.setAttribute("id", `node-${key}`);
       g.setAttribute("transform", `translate(${node.x}, ${node.y})`);
       
@@ -466,6 +717,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const query = currentFilters.search.toLowerCase().trim();
     const cat = currentFilters.category;
     const pub = currentFilters.pub;
+    const caspFilter = currentFilters.casp;
+    const caspTrack = currentFilters.caspTrack;
 
     // Filter tools
     const filteredTools = appData.tools.filter(tool => {
@@ -486,25 +739,41 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
-      const matchSearch = 
-        tool.name.toLowerCase().includes(query) ||
-        tool.usage.toLowerCase().includes(query) ||
-        tool.strengths.toLowerCase().includes(query) ||
-        tool.weaknesses.toLowerCase().includes(query) ||
-        tool.category.toLowerCase().includes(query);
+      const caspText = tool.casp
+        ? `${(tool.casp.editions || []).join(' ')} ${(tool.casp.editions || []).map(ed => ((tool.casp.by_edition && tool.casp.by_edition[ed] && tool.casp.by_edition[ed].groups) || []).join(' ')).join(' ')} ${getAllCaspResults(tool).map(r => r.track).join(' ')}`.toLowerCase()
+        : '';
+
+      const matchSearch = !query ||
+        (tool.name || '').toLowerCase().includes(query) ||
+        (tool.usage || '').toLowerCase().includes(query) ||
+        (tool.strengths || '').toLowerCase().includes(query) ||
+        (tool.weaknesses || '').toLowerCase().includes(query) ||
+        (tool.category || '').toLowerCase().includes(query) ||
+        caspText.includes(query);
 
       const matchCat = (cat === 'all' || tool.category === cat);
+      const matchCasp = matchesCaspFilter(tool, caspFilter, caspTrack);
       
       const matchPub = (pub === 'all' || 
-                        (pub === 'published' && (tool.publication_type === 'published' || tool.paper_doi)) || 
-                        (pub === 'preprint' && (tool.publication_type === 'preprint' || tool.preprint_doi)));
+                        (pub === 'published' && (tool.publication_type === 'published' || tool.publication_type === 'Published' || tool.paper_doi)) || 
+                        (pub === 'preprint' && (tool.publication_type === 'preprint' || tool.publication_type === 'Preprint' || tool.preprint_doi)));
 
-      return matchSearch && matchCat && matchPub;
+      return matchSearch && matchCat && matchCasp && matchPub;
     });
 
     // Sort filtered tools
     const sortVal = currentFilters.sort;
-    if (sortVal === 'date-desc') {
+    if (sortVal === 'casp17-rank') {
+      filteredTools.sort((a, b) => {
+        const ra = getCaspRankForFilter(a, caspFilter, caspTrack);
+        const rb = getCaspRankForFilter(b, caspFilter, caspTrack);
+        if (ra !== rb) return ra - rb;
+        const edA = (a.casp && a.casp.editions) ? a.casp.editions.length : 0;
+        const edB = (b.casp && b.casp.editions) ? b.casp.editions.length : 0;
+        if (edA !== edB) return edB - edA;
+        return (b.github_stars || 0) - (a.github_stars || 0);
+      });
+    } else if (sortVal === 'date-desc') {
       filteredTools.sort((a, b) => {
         const da = a.date ? new Date(a.date).getTime() : 0;
         const db = b.date ? new Date(b.date).getTime() : 0;
@@ -540,11 +809,12 @@ document.addEventListener('DOMContentLoaded', () => {
     renderTable(filteredTools);
 
     // Update Lineage Tree Node Opacities
+    const anyFilterActive = query !== '' || cat !== 'all' || pub !== 'all' || caspFilter !== 'all' || caspTrack !== 'all' || !!activeWeekFilter;
     Object.keys(NODE_COORDINATES).forEach(key => {
       const nodeEl = document.getElementById(`node-${key}`);
       if (nodeEl) {
         const isMatched = filteredTools.some(t => t.id === key);
-        if (query === '' && cat === 'all') {
+        if (!anyFilterActive) {
           nodeEl.style.opacity = '1';
         } else {
           nodeEl.style.opacity = isMatched ? '1' : '0.15';
@@ -587,6 +857,10 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="tool-name-container">
             <h3 class="tool-title-click" data-id="${tool.id}" style="cursor: pointer; display: inline-block;" title="Click to view details">${tool.name}${tool.hf_repo ? ' <span title="Available on HuggingFace" style="font-size: 0.9em; cursor: help;">🤗</span>' : ''}</h3>
+            ${(() => {
+              const badgeHtml = renderCaspBadgeHtml(tool, false);
+              return badgeHtml ? `<div class="casp-badge-row">${badgeHtml}</div>` : '';
+            })()}
             <p class="tool-desc">${tool.github_description || tool.usage}</p>
           </div>
         </div>
@@ -667,7 +941,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
           <div class="card-actions">
             <button class="btn btn-secondary btn-details" data-id="${tool.id}">Explore Derivatives</button>
-            ${tool.repo ? `<a href="https://github.com/${tool.repo}" target="_blank" class="btn btn-primary">Repo</a>` : `<span class="btn btn-secondary" style="opacity: 0.5; cursor: not-allowed;" title="No public repository available">No Repo</span>`}
+            ${(() => {
+              const repoLink = resolveRepoLink(tool);
+              return repoLink
+                ? `<a href="${repoLink.href}" target="_blank" class="btn btn-primary">${repoLink.label}</a>`
+                : `<span class="btn btn-secondary" style="opacity: 0.5; cursor: not-allowed;" title="No public repository available">No Repo</span>`;
+            })()}
           </div>
         </div>
       `;
@@ -675,6 +954,12 @@ document.addEventListener('DOMContentLoaded', () => {
       // Bind click on Tool Name
       card.querySelector('.tool-title-click').addEventListener('click', () => {
         openModal(tool.id);
+      });
+
+      card.querySelectorAll('.casp-badge').forEach(el => {
+        el.addEventListener('click', () => {
+          openModal(tool.id);
+        });
       });
       
       // Bind click on "Explore Derivatives"
@@ -693,7 +978,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (toolsList.length === 0) {
       toolsTableBody.innerHTML = `
         <tr>
-          <td colspan="7" style="text-align: center; padding: 3rem; color: var(--text-muted);">
+          <td colspan="8" style="text-align: center; padding: 3rem; color: var(--text-muted);">
             No tools match filter criteria.
           </td>
         </tr>
@@ -703,9 +988,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     toolsList.forEach(tool => {
       const row = document.createElement('tr');
+      const caspBadge = renderCaspBadgeHtml(tool, true) || '<span style="color:var(--text-muted);">—</span>';
       row.innerHTML = `
         <td class="tool-title-click" data-id="${tool.id}" style="cursor: pointer;" title="Click to view details"><strong>${tool.name}</strong>${tool.hf_repo ? ' <span title="Available on HuggingFace" style="font-size: 0.9em; cursor: help;">🤗</span>' : ''}</td>
         <td><span class="card-cat-badge">${tool.category}</span></td>
+        <td>${caspBadge}</td>
         <td><span class="status-badge ${tool.status.toLowerCase()}">${tool.status}</span></td>
         <td><span class="table-date">${tool.date || '—'}</span></td>
         <td>${tool.github_stars ? tool.github_stars.toLocaleString() : '—'}</td>
@@ -723,6 +1010,13 @@ document.addEventListener('DOMContentLoaded', () => {
       row.querySelector('.tool-title-click').addEventListener('click', () => {
         openModal(tool.id);
       });
+
+      const tblCaspBadge = row.querySelector('.casp-badge');
+      if (tblCaspBadge) {
+        tblCaspBadge.addEventListener('click', () => {
+          openModal(tool.id);
+        });
+      }
       
       row.querySelector('.btn-details-table').addEventListener('click', () => {
         openModal(tool.id);
@@ -752,6 +1046,8 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'Benchmarks': return 'cat-benchmarks';
       case 'Scoring': return 'cat-scoring';
       case 'Training': return 'cat-training';
+      case 'Agents & Workflows': return 'cat-agents';
+      case 'Pipelines': return 'cat-pipelines';
       default: return 'cat-other';
     }
   }
@@ -788,6 +1084,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     modalDescription.textContent = tool.github_description || tool.usage;
+    renderModalCaspSection(tool);
     modalStrengths.textContent = tool.strengths;
     modalWeaknesses.textContent = tool.weaknesses;
     modalUsage.textContent = tool.usage;
@@ -825,8 +1122,10 @@ document.addEventListener('DOMContentLoaded', () => {
     modalIssues.textContent = tool.github_open_issues ? tool.github_open_issues.toLocaleString() : '—';
     modalCitations.textContent = tool.citations_count ? tool.citations_count.toLocaleString() : '—';
     
-    if (tool.repo) {
-      modalGithubLink.href = `https://github.com/${tool.repo}`;
+    const repoLink = resolveRepoLink(tool);
+    if (repoLink) {
+      modalGithubLink.href = repoLink.href;
+      modalGithubLink.textContent = repoLink.label === 'Repo' ? 'View Repository' : (repoLink.label === 'Website' ? 'Visit Web Server' : `View ${repoLink.label} Portal`);
       modalGithubLink.style.display = 'block';
     } else {
       modalGithubLink.href = '#';
@@ -1022,11 +1321,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const evidence = editEvidence.value.trim();
 
     if (field === 'remove') {
+      const repoLink = resolveRepoLink(activeToolForEdit);
       return `### Tool/Method Removal Request
 
 - **Tool/Method Name:** ${activeToolForEdit.name} (ID: \`${activeToolForEdit.id}\`)
 - **Action:** Requesting removal of this entire tool entry from the database.
-- **GitHub Repository:** ${activeToolForEdit.repo ? `https://github.com/${activeToolForEdit.repo}` : 'N/A'}
+- **Repository / Website:** ${repoLink ? repoLink.href : 'N/A'}
 - **Reason for Removal / Evidence:** ${evidence ? evidence : 'None specified.'}
 
 ---
@@ -1113,11 +1413,12 @@ Proposed action: Delete the JSON object for \`${activeToolForEdit.id}\` from \`t
       if (!activeToolForEdit) return;
       const evidence = editEvidence.value.trim();
       const title = `[Data Removal] Remove tool/method: ${activeToolForEdit.name} (${activeToolForEdit.id})`;
+      const repoLink = resolveRepoLink(activeToolForEdit);
       const markdown = `### Tool/Method Removal Request
 
 - **Tool/Method Name:** ${activeToolForEdit.name} (ID: \`${activeToolForEdit.id}\`)
 - **Action:** Requesting removal of this entire tool entry from the database.
-- **GitHub Repository:** ${activeToolForEdit.repo ? `https://github.com/${activeToolForEdit.repo}` : 'N/A'}
+- **Repository / Website:** ${repoLink ? repoLink.href : 'N/A'}
 - **Reason for Removal / Evidence:** ${evidence ? evidence : 'No reason provided. Please add context here.'}
 
 ---
@@ -1145,6 +1446,77 @@ Proposed action: Delete the JSON object for \`${activeToolForEdit.id}\` from \`t
       filterAndRenderContent();
     }
   });
+
+  function getAvailableTracksForCaspFilter(caspFilter) {
+    const tracks = new Set();
+    (appData.tools || []).forEach(tool => {
+      if (!tool.casp || !tool.casp.editions || !tool.casp.editions.length) return;
+      let results = [];
+      if (CASP_EDITIONS.includes(caspFilter)) {
+        results = getCaspResultsForEdition(tool, caspFilter);
+      } else if (caspFilter === 'CASP17-top3' || caspFilter === 'CASP17-top10') {
+        results = getCaspResultsForEdition(tool, 'CASP17');
+      } else {
+        results = getAllCaspResults(tool);
+      }
+      results.forEach(r => {
+        if (r.track_family) tracks.add(r.track_family);
+      });
+    });
+    return tracks;
+  }
+
+  function updateCaspTrackVisibility() {
+    if (!caspTrackGroup) return;
+    const showTracks = currentFilters.casp !== 'all';
+    caspTrackGroup.style.display = showTracks ? 'flex' : 'none';
+    if (!showTracks || !caspTrackChips) return;
+
+    const avail = getAvailableTracksForCaspFilter(currentFilters.casp);
+    caspTrackChips.querySelectorAll('.chip').forEach(chip => {
+      const tr = chip.getAttribute('data-casp-track');
+      const visible = (tr === 'all') || avail.has(tr);
+      chip.style.display = visible ? '' : 'none';
+    });
+
+    if (currentFilters.caspTrack !== 'all' && !avail.has(currentFilters.caspTrack)) {
+      currentFilters.caspTrack = 'all';
+      caspTrackChips.querySelectorAll('.chip').forEach(c => {
+        c.classList.toggle('active', c.getAttribute('data-casp-track') === 'all');
+      });
+    }
+  }
+
+  if (caspChips) {
+    caspChips.addEventListener('click', (e) => {
+      const chipBtn = e.target.closest('.chip');
+      if (chipBtn) {
+        caspChips.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chipBtn.classList.add('active');
+        currentFilters.casp = chipBtn.getAttribute('data-casp');
+        if (currentFilters.casp === 'all') {
+          currentFilters.caspTrack = 'all';
+          if (caspTrackChips) {
+            caspTrackChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.getAttribute('data-casp-track') === 'all'));
+          }
+        }
+        updateCaspTrackVisibility();
+        filterAndRenderContent();
+      }
+    });
+  }
+
+  if (caspTrackChips) {
+    caspTrackChips.addEventListener('click', (e) => {
+      const chipBtn = e.target.closest('.chip');
+      if (chipBtn) {
+        caspTrackChips.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chipBtn.classList.add('active');
+        currentFilters.caspTrack = chipBtn.getAttribute('data-casp-track');
+        filterAndRenderContent();
+      }
+    });
+  }
 
   pubChips.addEventListener('click', (e) => {
     const chipBtn = e.target.closest('.chip');
@@ -1331,17 +1703,20 @@ Proposed action: Delete the JSON object for \`${activeToolForEdit.id}\` from \`t
   const metricTotalCitations = document.getElementById('metric-total-citations');
   const metricTotalPublished = document.getElementById('metric-total-published');
   const metricTotalPreprints = document.getElementById('metric-total-preprints');
+  const metricCaspTools = document.getElementById('metric-casp-tools');
   const metricLastUpdate = document.getElementById('metric-last-update');
   
   const statsModal = document.getElementById('stats-modal');
   const statsModalCloseBtn = document.getElementById('stats-modal-close');
   const statsModalContent = document.getElementById('stats-modal-content');
 
-  function applyFilterState(search, category, pub, sort) {
+  function applyFilterState(search, category, pub, sort, casp = 'all', caspTrack = 'all') {
     currentFilters.search = search;
     currentFilters.category = category;
     currentFilters.pub = pub;
     currentFilters.sort = sort;
+    currentFilters.casp = casp;
+    currentFilters.caspTrack = caspTrack;
     
     activeWeekFilter = null;
     const banner = document.getElementById('active-filters-bar');
@@ -1350,27 +1725,28 @@ Proposed action: Delete the JSON object for \`${activeToolForEdit.id}\` from \`t
     searchInput.value = search;
 
     categoryChips.querySelectorAll('.chip').forEach(c => {
-      if (c.getAttribute('data-category') === category) {
-        c.classList.add('active');
-      } else {
-        c.classList.remove('active');
-      }
+      c.classList.toggle('active', c.getAttribute('data-category') === category);
     });
 
+    if (caspChips) {
+      caspChips.querySelectorAll('.chip').forEach(c => {
+        c.classList.toggle('active', c.getAttribute('data-casp') === casp);
+      });
+    }
+
+    if (caspTrackChips) {
+      caspTrackChips.querySelectorAll('.chip').forEach(c => {
+        c.classList.toggle('active', c.getAttribute('data-casp-track') === caspTrack);
+      });
+    }
+    updateCaspTrackVisibility();
+
     pubChips.querySelectorAll('.chip').forEach(c => {
-      if (c.getAttribute('data-pub') === pub) {
-        c.classList.add('active');
-      } else {
-        c.classList.remove('active');
-      }
+      c.classList.toggle('active', c.getAttribute('data-pub') === pub);
     });
 
     sortChips.querySelectorAll('.chip').forEach(c => {
-      if (c.getAttribute('data-sort') === sort) {
-        c.classList.add('active');
-      } else {
-        c.classList.remove('active');
-      }
+      c.classList.toggle('active', c.getAttribute('data-sort') === sort);
     });
 
     filterAndRenderContent();
@@ -1381,31 +1757,110 @@ Proposed action: Delete the JSON object for \`${activeToolForEdit.id}\` from \`t
   // Bind Metrics Clicks
   if (metricTotalTools) {
     metricTotalTools.addEventListener('click', () => {
-      applyFilterState('', 'all', 'all', 'default');
+      applyFilterState('', 'all', 'all', 'default', 'all', 'all');
     });
   }
   if (metricTotalStars) {
     metricTotalStars.addEventListener('click', () => {
-      applyFilterState('', 'all', 'all', 'stars-desc');
+      applyFilterState('', 'all', 'all', 'stars-desc', 'all', 'all');
     });
   }
   if (metricTotalCitations) {
     metricTotalCitations.addEventListener('click', () => {
-      applyFilterState('', 'all', 'all', 'citations-desc');
+      applyFilterState('', 'all', 'all', 'citations-desc', 'all', 'all');
     });
   }
   if (metricTotalPublished) {
     metricTotalPublished.addEventListener('click', () => {
-      applyFilterState('', 'all', 'published', 'date-desc');
+      applyFilterState('', 'all', 'published', 'date-desc', 'all', 'all');
     });
   }
   if (metricTotalPreprints) {
     metricTotalPreprints.addEventListener('click', () => {
-      applyFilterState('', 'all', 'preprint', 'date-desc');
+      applyFilterState('', 'all', 'preprint', 'date-desc', 'all', 'all');
     });
+  }
+  if (metricCaspTools) {
+    metricCaspTools.addEventListener('click', openCaspModal);
   }
   if (metricLastUpdate) {
     metricLastUpdate.addEventListener('click', openStatsModal);
+  }
+
+  function openCaspModal() {
+    const edMeta = [
+      { id: 'CASP17', year: 2026, subtitle: 'Rome • 244 Groups • 9 Tracks', cls: 'ed-casp17' },
+      { id: 'CASP16', year: 2024, subtitle: 'All-Atom AF3 Era • 200 Groups', cls: 'ed-casp16' },
+      { id: 'CASP15', year: 2022, subtitle: 'AF2 Multimer & EMA • 162 Groups', cls: 'ed-casp15' },
+      { id: 'CASP14', year: 2020, subtitle: 'AlphaFold 2 Breakthrough • 215 Groups', cls: 'ed-casp14' },
+      { id: 'CASP13', year: 2018, subtitle: 'AlphaFold 1 Distograms • 208 Groups', cls: 'ed-casp13' }
+    ];
+
+    const anyCaspTools = appData.tools.filter(t => t.casp && (t.casp.editions || []).length > 0);
+    const c17Tools = appData.tools.filter(t => t.casp && (t.casp.editions || []).includes('CASP17'));
+    const anyTop3Count = anyCaspTools.filter(t => (t.casp.best_rank_overall || 999) <= 3).length;
+    const anyTop10Count = anyCaspTools.filter(t => (t.casp.best_rank_overall || 999) <= 10).length;
+
+    const cardsHtml = edMeta.map(ed => {
+      const edTools = appData.tools.filter(t => t.casp && (t.casp.editions || []).includes(ed.id));
+      const top3 = edTools.filter(t => {
+        const br = t.casp.best_rank_by_edition && t.casp.best_rank_by_edition[ed.id];
+        return (br || 999) <= 3;
+      }).length;
+      return `
+        <button type="button" class="casp-ed-card ${ed.cls}" data-casp-ed="${ed.id}">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
+            <strong style="font-size:1rem; color:var(--text-main);">${ed.id} (${ed.year})</strong>
+            <span style="font-weight:700; color:var(--accent-cyan); font-size:0.84rem;">${edTools.length} tools · ${top3} Top 3</span>
+          </div>
+          <div style="font-size:0.76rem; color:var(--text-muted);">${ed.subtitle}</div>
+        </button>
+      `;
+    }).join('');
+
+    statsModalContent.innerHTML = `
+      <h2 style="margin-bottom: 0.4rem; font-family: 'Outfit', sans-serif; color: var(--text-main);">🏆 CASP Benchmarks &amp; Participation (CASP13–17)</h2>
+      <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 1rem;">
+        Filter Alphafoldology by any CASP round from <strong>CASP13 (2018)</strong> through <strong>CASP17 (2026)</strong>. Currently indexing <strong>${anyCaspTools.length}</strong> CASP tools (<strong>${anyTop3Count}</strong> Top-3 medalists, <strong>${anyTop10Count}</strong> Top-10 performers across all editions).
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1.15rem;">
+        <button type="button" class="btn btn-primary" id="btn-casp-modal-17" style="flex:0 1 auto; padding:0.45rem 0.9rem; font-size:0.82rem;">Show All CASP17 (${c17Tools.length})</button>
+        <button type="button" class="btn btn-secondary" id="btn-casp-modal-top3" style="flex:0 1 auto; padding:0.45rem 0.9rem; font-size:0.82rem;">🥇 Any Top 3 (${anyTop3Count})</button>
+        <button type="button" class="btn btn-secondary" id="btn-casp-modal-top10" style="flex:0 1 auto; padding:0.45rem 0.9rem; font-size:0.82rem;">⭐ Any Top 10 (${anyTop10Count})</button>
+        <button type="button" class="btn btn-secondary" id="btn-casp-modal-any" style="flex:0 1 auto; padding:0.45rem 0.9rem; font-size:0.82rem;">All CASP Editions (${anyCaspTools.length})</button>
+      </div>
+      <div class="casp-overview-grid">${cardsHtml}</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:var(--text-muted); border-top:1px solid var(--card-border); padding-top:0.75rem;">
+        <span>Official results source: Prediction Center</span>
+        <a href="https://predictioncenter.org/" target="_blank" style="color:var(--accent-cyan); text-decoration:none; font-weight:600;">predictioncenter.org ↗</a>
+      </div>
+    `;
+
+    document.getElementById('btn-casp-modal-17').addEventListener('click', () => {
+      closeStatsModal();
+      applyFilterState('', 'all', 'all', 'casp17-rank', 'CASP17', 'all');
+    });
+    document.getElementById('btn-casp-modal-top3').addEventListener('click', () => {
+      closeStatsModal();
+      applyFilterState('', 'all', 'all', 'casp17-rank', 'any-top3', 'all');
+    });
+    document.getElementById('btn-casp-modal-top10').addEventListener('click', () => {
+      closeStatsModal();
+      applyFilterState('', 'all', 'all', 'casp17-rank', 'any-top10', 'all');
+    });
+    document.getElementById('btn-casp-modal-any').addEventListener('click', () => {
+      closeStatsModal();
+      applyFilterState('', 'all', 'all', 'casp17-rank', 'any', 'all');
+    });
+    statsModalContent.querySelectorAll('.casp-ed-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ed = btn.getAttribute('data-casp-ed');
+        closeStatsModal();
+        applyFilterState('', 'all', 'all', 'casp17-rank', ed, 'all');
+      });
+    });
+
+    statsModal.classList.add('active');
   }
 
   function openStatsModal() {
@@ -1575,6 +2030,16 @@ Proposed action: Delete the JSON object for \`${activeToolForEdit.id}\` from \`t
     const allPubChip = document.querySelector('#pub-chips .chip[data-pub="all"]');
     if (allPubChip) allPubChip.classList.add('active');
     currentFilters.pub = 'all';
+
+    if (caspChips) {
+      caspChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.getAttribute('data-casp') === 'all'));
+    }
+    currentFilters.casp = 'all';
+    if (caspTrackChips) {
+      caspTrackChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.getAttribute('data-casp-track') === 'all'));
+    }
+    currentFilters.caspTrack = 'all';
+    updateCaspTrackVisibility();
     
     const banner = document.getElementById('active-filters-bar');
     if (banner) {

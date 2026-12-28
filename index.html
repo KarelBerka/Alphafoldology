@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="index.css?v=53">
+  <link rel="stylesheet" href="index.css?v=57">
   <!-- Favicon -->
   <link rel="icon" href="protein_emoji.svg" type="image/svg+xml">
 </head>
@@ -64,6 +64,11 @@
     <div class="metric-item" id="metric-total-preprints">
       <span class="metric-val" id="stat-total-preprints">—</span>
       <span class="metric-label">Preprints</span>
+    </div>
+    <div class="metric-divider"></div>
+    <div class="metric-item metric-casp" id="metric-casp-tools" title="Click to explore CASP13–17 participation &amp; scorecards">
+      <span class="metric-val" id="stat-casp-tools">—</span>
+      <span class="metric-label">CASP Tools (13–17)</span>
     </div>
     <div class="metric-divider"></div>
     <div class="metric-item" id="metric-last-update">
@@ -123,8 +128,45 @@
             <button class="chip" data-category="Scoring">Scoring</button>
             <button class="chip" data-category="Databases">Databases</button>
             <button class="chip" data-category="Benchmarks">Benchmarks</button>
+            <button class="chip" data-category="Agents &amp; Workflows">Agents &amp; Workflows</button>
+            <button class="chip" data-category="Pipelines">Pipelines</button>
             <button class="chip" data-category="Visualization">Visualization</button>
             <button class="chip" data-category="Training">Training</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label>CASP Participation</label>
+          <div class="filter-chips" id="casp-chips">
+            <button class="chip active" data-casp="all">All</button>
+            <button class="chip" data-casp="any">🏆 Any CASP</button>
+            <button class="chip" data-casp="any-top3">🥇 Any Top 3</button>
+            <button class="chip" data-casp="any-top10">⭐ Any Top 10</button>
+            <button class="chip" data-casp="CASP17">CASP17 (2026)</button>
+            <button class="chip" data-casp="CASP17-top3">🥇 CASP17 Top 3</button>
+            <button class="chip" data-casp="CASP17-top10">⭐ CASP17 Top 10</button>
+            <button class="chip" data-casp="CASP16">CASP16 (2024)</button>
+            <button class="chip" data-casp="CASP15">CASP15 (2022)</button>
+            <button class="chip" data-casp="CASP14">CASP14 (2020)</button>
+            <button class="chip" data-casp="CASP13">CASP13 (2018)</button>
+          </div>
+        </div>
+
+        <div class="filter-group" id="casp-track-group" style="display: none;">
+          <label>CASP Track</label>
+          <div class="filter-chips" id="casp-track-chips">
+            <button class="chip active" data-casp-track="all">All Tracks</button>
+            <button class="chip" data-casp-track="Monomers">Monomers</button>
+            <button class="chip" data-casp-track="Multimers">Multimers</button>
+            <button class="chip" data-casp-track="Immune">Immune</button>
+            <button class="chip" data-casp-track="Non-Immune">Non-Immune</button>
+            <button class="chip" data-casp-track="RNA">RNA</button>
+            <button class="chip" data-casp-track="Hybrids">Hybrids</button>
+            <button class="chip" data-casp-track="Ligands">Ligands</button>
+            <button class="chip" data-casp-track="EMA">EMA</button>
+            <button class="chip" data-casp-track="Interdomain">Interdomain</button>
+            <button class="chip" data-casp-track="Refinement">Refinement</button>
+            <button class="chip" data-casp-track="Contacts">Contacts</button>
           </div>
         </div>
 
@@ -141,6 +183,7 @@
           <label>Sort By</label>
           <div class="filter-chips" id="sort-chips">
             <button class="chip active" data-sort="default">Default (Genealogy)</button>
+            <button class="chip" data-sort="casp17-rank">CASP Rank</button>
             <button class="chip" data-sort="date-desc">Release Date (Newest)</button>
             <button class="chip" data-sort="stars-desc">GitHub Stars</button>
             <button class="chip" data-sort="citations-desc">Citations</button>
@@ -181,6 +224,7 @@
                 <tr>
                   <th>Tool</th>
                   <th>Category</th>
+                  <th>CASP</th>
                   <th>Status</th>
                   <th>Release Date</th>
                   <th>GitHub Stars</th>
@@ -254,6 +298,8 @@
         <div class="modal-main-info">
           <h3>Description</h3>
           <p id="modal-description">Detailed description...</p>
+
+          <div id="modal-casp-section" style="display: none; margin: 1.25rem 0;"></div>
           
           <h3>Strengths & Weaknesses</h3>
           <div class="sw-grid">
@@ -425,6 +471,6 @@ Select a field and write correction to view diff...
   </footer>
 
   <!-- Javascript -->
-  <script src="index.js?v=53"></script>
+  <script src="index.js?v=57"></script>
 </body>
 </html>

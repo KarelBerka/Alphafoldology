@@ -1762,5 +1762,200 @@ footer {
   border-color: rgba(249, 115, 22, 0.2);
 }
 
+/* Category colors for Agents & Workflows and Pipelines */
+.chip.cat-agents { background: rgba(99, 102, 241, 0.1); border-color: rgba(99, 102, 241, 0.25); color: #4f46e5; }
+.tool-card.cat-agents:hover::before { background: linear-gradient(90deg, #4f46e5, var(--accent-cyan)); }
+.card-meta.cat-agents .card-cat-badge { color: #4f46e5; border-color: rgba(99, 102, 241, 0.25); }
+.node-agents circle { stroke: #6366f1; }
+.node-major.node-agents circle { fill: #eef2ff; }
+
+.chip.cat-pipelines { background: rgba(14, 165, 233, 0.1); border-color: rgba(14, 165, 233, 0.25); color: #0284c7; }
+.tool-card.cat-pipelines:hover::before { background: linear-gradient(90deg, #0284c7, var(--accent-green)); }
+.card-meta.cat-pipelines .card-cat-badge { color: #0284c7; border-color: rgba(14, 165, 233, 0.25); }
+.node-pipelines circle { stroke: #0284c7; }
+.node-major.node-pipelines circle { fill: #e0f2fe; }
+
+/* ==========================================================================
+   CASP Badges, Metric Tile, and Scorecard Styles
+   ========================================================================== */
+.metric-item.metric-casp .metric-val {
+  background: linear-gradient(90deg, #d97706, var(--accent-cyan));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.casp-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.casp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.58rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: var(--transition-fast);
+  font-family: inherit;
+}
+
+.casp-badge:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.96);
+}
+
+.casp-badge-gold {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(217, 119, 6, 0.42);
+  color: #b45309;
+}
+
+.casp-badge-silver {
+  background: rgba(100, 116, 139, 0.14);
+  border-color: rgba(100, 116, 139, 0.38);
+  color: #334155;
+}
+
+.casp-badge-bronze {
+  background: rgba(180, 83, 9, 0.13);
+  border-color: rgba(180, 83, 9, 0.36);
+  color: #9a3412;
+}
+
+.casp-badge-top10 {
+  background: rgba(8, 145, 178, 0.12);
+  border-color: rgba(8, 145, 178, 0.34);
+  color: #0e7490;
+}
+
+.casp-badge-ranked {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #334155;
+}
+
+.casp-badge-hist {
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.28);
+  color: #6d28d9;
+}
+
+.casp-badge-extra {
+  opacity: 0.75;
+  font-weight: 600;
+}
+
+.casp-modal-box {
+  background: rgba(248, 250, 252, 0.85);
+  border: 1px solid var(--card-border);
+  border-left: 3px solid #d97706;
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+}
+
+.casp-modal-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.casp-modal-header h3 {
+  margin: 0 !important;
+  font-size: 0.95rem !important;
+  color: var(--text-main) !important;
+}
+
+.casp-edition-block + .casp-edition-block {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed var(--card-border);
+}
+
+.casp-scorecard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.casp-scorecard-table th {
+  text-align: left;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.casp-scorecard-table td {
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
+  color: var(--text-main);
+}
+
+.casp-scorecard-table tr:last-child td {
+  border-bottom: none;
+}
+
+.casp-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.casp-ed-card {
+  background: var(--bg-primary);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+  transition: var(--transition-fast);
+  text-align: left;
+}
+
+.casp-ed-card:hover {
+  border-color: var(--accent-cyan);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(8, 145, 178, 0.12);
+}
+
+.casp-ed-card.ed-casp17 {
+  border-left: 3px solid #d97706;
+}
+
+.casp-ed-card.ed-casp16 {
+  border-left: 3px solid #0891b2;
+}
+
+.casp-ed-card.ed-casp15 {
+  border-left: 3px solid #2563eb;
+}
+
+.casp-ed-card.ed-casp14 {
+  border-left: 3px solid #7c3aed;
+}
+
+.casp-ed-card.ed-casp13 {
+  border-left: 3px solid #64748b;
+}
+
+.tree-node.node-casp17 circle {
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 6px rgba(217, 119, 6, 0.35));
+}
+
 
 
